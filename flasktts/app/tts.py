@@ -1,4 +1,5 @@
 import os
+import re
 from glob import glob
 
 from flask import send_file
@@ -27,6 +28,9 @@ class JobStatus(fields.String):
 
 api = Namespace("tts", description="Text-to-Speech conversion endpoints")
 
+# Kokoro voice names: language letter, gender letter, underscore, name (af_heart, bm_george)
+VOICE_NAME = re.compile(r"^[a-z]{2}_[a-z0-9]+$")
+
 # Request model
 tts_request = api.model(
     "TTSRequest",
@@ -46,6 +50,11 @@ tts_request = api.model(
             description="Voice to use for text-to-speech (kokoro only, e.g. af_heart; qwen3 uses a pre-baked Kokoro-cloned voice and ignores this field)",
             example="af_heart",
             default="af_heart",
+        ),
+        "quote_voice": fields.String(
+            description="Kokoro only: read quoted speech in this voice (e.g. bm_george); omit to read everything in 'voice'",
+            example="bm_george",
+            required=False,
         ),
     },
 )
@@ -110,7 +119,10 @@ class TextToSpeechJob(Resource):
             result = style2_tts_task(text)
         elif model == "kokoro":
             voice = api.payload.get("voice")
-            result = kokoro_tts_task(text, voice)
+            quote_voice = api.payload.get("quote_voice") or None
+            if quote_voice is not None and not VOICE_NAME.match(str(quote_voice)):
+                api.abort(400, "Invalid 'quote_voice' parameter")
+            result = kokoro_tts_task(text, voice, quote_voice)
         elif model == "qwen3":
             result = qwen3_tts_task(text)
         else:

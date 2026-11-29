@@ -255,3 +255,72 @@ def test_interactive_waiter_goes_before_waiting_batch():
     interactive.join()
 
     assert order == ["interactive", "batch"]
+
+
+# --- quote voice ----------------------------------------------------------------
+
+
+@pytest.fixture
+def spoken(tmp_path):
+    """A KokoroTTS whose pipelines record (voice, text) and return one 10-sample chunk per call."""
+    calls = []
+
+    def recording_pipeline(lang_code, repo_id, model):
+        def run(text, voice, speed, split_pattern):
+            calls.append((voice, text))
+            yield SimpleNamespace(audio=torch.ones(10))
+
+        return MagicMock(side_effect=run)
+
+    with (
+        patch.object(Config, "HOMOGRAPH_MODEL_DIR", None),
+        patch("flasktts.tts.kokorotts.KModel"),
+        patch("flasktts.tts.kokorotts.KPipeline", side_effect=recording_pipeline),
+    ):
+        instance = KokoroTTS(str(tmp_path), device="cpu")
+        instance.calls = calls
+        yield instance
+
+
+def test_quotes_are_read_in_the_quote_voice(spoken):
+    text = 'Analysts were blunt about the quarter. "We got this one badly wrong," the chief executive said.'
+    list(spoken.stream(text, "af_heart", quote_voice="bm_george"))
+
+    voices = [voice for voice, _ in spoken.calls]
+    assert voices == ["af_heart", "bm_george", "af_heart"]
+    assert spoken.calls[1][1] == "We got this one badly wrong,"
+    assert "chief executive said" in spoken.calls[2][1]
+
+
+def test_without_a_quote_voice_each_paragraph_is_one_call(spoken):
+    text = 'First "we got it wrong," she said.\n\nSecond paragraph.'
+    list(spoken.stream(text, "af_heart"))
+    assert spoken.calls == [("af_heart", 'First "we got it wrong," she said.'), ("af_heart", "Second paragraph.")]
+
+
+def test_scare_quotes_stay_in_the_narrators_voice(spoken):
+    list(spoken.stream('The "prudent" choice was to wait.', "af_heart", quote_voice="bm_george"))
+    assert {voice for voice, _ in spoken.calls} == {"af_heart"}
+
+
+def test_pauses_only_between_paragraphs_not_voice_changes(spoken):
+    text = 'He paused. "This will take years to unwind, not months," he said.\n\nNext story.'
+    chunks = list(spoken.stream(text, "af_heart", quote_voice="bm_george"))
+    pauses = [c for c in chunks if len(c) == int(PARAGRAPH_PAUSE_SEC * SAMPLE_RATE)]
+    assert len(pauses) == 1
+    assert [voice for voice, _ in spoken.calls] == ["af_heart", "bm_george", "af_heart", "af_heart"]
+
+
+def test_quote_voice_gets_its_own_language_pipeline(spoken):
+    list(spoken.stream('Plain. "Quite a lot of words were said here today," she said.', "af_heart", quote_voice="bf_emma"))
+    assert set(spoken.pipelines) == {"a", "b"}
+
+
+def test_punctuation_only_pieces_are_skipped(spoken):
+    list(spoken.stream('"This sentence is entirely a quotation of someone."', "af_heart", quote_voice="bm_george"))
+    assert spoken.calls == [("bm_george", "This sentence is entirely a quotation of someone.")]
+
+
+def test_synth_text_passes_the_quote_voice(spoken):
+    spoken.synth_text('A. "We will not be making that mistake again," he said.', "job", voice="af_heart", quote_voice="bm_george")
+    assert "bm_george" in [voice for voice, _ in spoken.calls]

@@ -25,6 +25,31 @@ def mock_huey():
         yield mock
 
 
+class TestKokoroQuoteVoice:
+    def test_quote_voice_reaches_the_task(self, client, mock_huey):
+        with patch("flasktts.app.tts.kokoro_tts_task", return_value=create_mock_result(mock_huey)) as task:
+            response = client.post(
+                "/tts/synthesize",
+                json={"text": "Hi", "model": "kokoro", "voice": "af_heart", "quote_voice": "bm_george"},
+            )
+        assert response.status_code == 202
+        task.assert_called_once_with("Hi", "af_heart", "bm_george")
+
+    def test_no_quote_voice_means_none(self, client, mock_huey):
+        with patch("flasktts.app.tts.kokoro_tts_task", return_value=create_mock_result(mock_huey)) as task:
+            client.post("/tts/synthesize", json={"text": "Hi", "model": "kokoro", "voice": "af_heart"})
+        task.assert_called_once_with("Hi", "af_heart", None)
+
+    def test_bad_quote_voice_is_rejected(self, client, mock_huey):
+        with patch("flasktts.app.tts.kokoro_tts_task") as task:
+            response = client.post(
+                "/tts/synthesize",
+                json={"text": "Hi", "model": "kokoro", "quote_voice": "../etc/passwd"},
+            )
+        assert response.status_code == 400
+        task.assert_not_called()
+
+
 class TestTextToSpeechJob:
     def test_create_tts_job_success(self, client, mock_huey):
         # Arrange

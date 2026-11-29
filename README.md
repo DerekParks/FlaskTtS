@@ -42,6 +42,14 @@ curl -X POST http://localhost:5001/tts/synthesize \
   -d '{"text": "Hello, world!", "model": "kokoro", "voice": "af_heart"}'
 ```
 
+#### Kokoro with a second voice for quotes
+Quoted speech is read in `quote_voice`; narration, scare quotes and quoted titles stay in `voice`.
+```bash
+curl -X POST http://localhost:5001/tts/synthesize \
+  -H "Content-Type: application/json" \
+  -d '{"text": "\"We got it wrong,\" she said.", "model": "kokoro", "voice": "af_heart", "quote_voice": "bm_george"}'
+```
+
 #### Qwen3-TTS (voice cloned from Kokoro reference)
 ```bash
 curl -X POST http://localhost:5001/tts/synthesize \
@@ -112,10 +120,10 @@ To run the worker
 huey_consumer.py flasktts.tasks.tasks.huey -w 1
 ```
 
-### Quote detection (not wired in yet)
+### Quote detection
 
-`flasktts/text/quotes.py` splits text into narration and quote segments, groundwork for
-reading quoted speech in a newsletter in a second voice. `split_quotes(text)` returns
+`flasktts/text/quotes.py` splits text into narration and quote segments; Kokoro jobs with a
+`quote_voice` use it to read quoted speech in that voice. `split_quotes(text)` returns
 segments that concatenate back to the input; quotation marks stay in the narration.
 Scare quotes, titles and short terms are not treated as speech. The module docstring
 lists the rules. It is standard library only, so its tests run without the model

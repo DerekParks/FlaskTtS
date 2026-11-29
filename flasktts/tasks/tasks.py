@@ -98,19 +98,20 @@ def style2_tts_task(text: str, task=None):
 
 @huey.task(context=True)
 @huey.lock_task("gpu-lock")
-def kokoro_tts_task(text: str, voice: str, task=None):
+def kokoro_tts_task(text: str, voice: str, quote_voice: str | None = None, task=None):
     """Huey task for Kokoro text-to-speech conversion.
 
     Args:
         text (str): Text to convert to speech
         voice (str): Voice to use for synthesis, None for the default voice
+        quote_voice (str): Voice for quoted speech, None to read everything in ``voice``
         task (Huey task): Huey task object, will be passed by Huey (default: None)
 
     """
     huey.put("gpu-lock-running", task.id)
     try:
         output_wav = KokoroTTSHighlander.get_instance().synth_text(
-            text, task.id, voice
+            text, task.id, voice, quote_voice=quote_voice
         )
         output_mp3 = convert_wav_to_mp3(output_wav)
         return os.path.abspath(output_mp3)

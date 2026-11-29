@@ -12,6 +12,7 @@ from kokoro import KModel, KPipeline
 from misaki import en
 
 from flasktts.config import Config
+from flasktts.text.quotes import split_quotes
 from flasktts.tts.homographs import HomographDisambiguator
 
 REPO_ID = "hexgrad/Kokoro-82M"
@@ -136,6 +137,7 @@ class KokoroTTS:
         voice: Optional[str] = None,
         speed: Number = 1,
         interactive: bool = False,
+        quote_voice: Optional[str] = None,
     ) -> Iterator[np.ndarray]:
         """
         Synthesize text to speech chunk by chunk, with a pause between paragraphs
@@ -148,29 +150,50 @@ class KokoroTTS:
             voice (str, optional): Voice to use for synthesis. Defaults to DEFAULT_VOICE.
             speed (Number, optional): Speed of speech. Defaults to 1.
             interactive (bool, optional): Someone is waiting to hear this, e.g. a voice assistant reply.
+            quote_voice (str, optional): Read quoted speech (flasktts.text.quotes) in this voice;
+                None reads everything in ``voice``.
 
         Yields:
             np.ndarray: float32 mono audio at SAMPLE_RATE
         """
         voice = voice or DEFAULT_VOICE
-        with self.lock(interactive):
-            pipeline = self._pipeline_for(voice)
-        homographs = self.homographs if voice[0] == AMERICAN_LANG_CODE else None
         pause = np.zeros(int(PARAGRAPH_PAUSE_SEC * SAMPLE_RATE), dtype=np.float32)
 
         emitted = False
-        for paragraph in re.split(r"\n+", text.strip()):
-            if not paragraph.strip():
-                continue
+        for new_paragraph, piece_voice, piece in self._pieces(text, voice, quote_voice):
             with self.lock(interactive):
-                if homographs:
-                    paragraph = homographs.annotate(paragraph)
-                results = pipeline(paragraph, voice=voice, speed=speed, split_pattern=None)
+                pipeline = self._pipeline_for(piece_voice)
+                if self.homographs and piece_voice[0] == AMERICAN_LANG_CODE:
+                    piece = self.homographs.annotate(piece)
+                results = pipeline(piece, voice=piece_voice, speed=speed, split_pattern=None)
             for i, audio in enumerate(self._locked_chunks(results, interactive)):
-                if emitted and i == 0:
+                if emitted and new_paragraph and i == 0:
                     yield pause
                 emitted = True
                 yield audio
+
+    @staticmethod
+    def _pieces(text: str, voice: str, quote_voice: Optional[str]) -> Iterator[tuple]:
+        """(starts a new paragraph, voice, text) for each stretch spoken in one voice.
+
+        Without a quote voice every paragraph is one piece. With one, quotes are split out and
+        read in ``quote_voice``; pieces with nothing to say (a lone quote mark, ", she said")
+        keep their words but a stretch of only punctuation is skipped.
+        """
+        if quote_voice:
+            segments = [(quote_voice if s.kind == "quote" else voice, s.text) for s in split_quotes(text)]
+        else:
+            segments = [(voice, text)]
+        new_paragraph = True
+        for segment_voice, segment_text in segments:
+            for line in re.split(r"(\n+)", segment_text):
+                if line.startswith("\n"):
+                    new_paragraph = True
+                    continue
+                if not any(ch.isalnum() for ch in line):
+                    continue
+                yield new_paragraph, segment_voice, line.strip()
+                new_paragraph = False
 
     def _locked_chunks(self, results: Iterator, interactive: bool) -> Iterator[np.ndarray]:
         """Advances a pipeline's lazy generator one chunk at a time under the model lock."""
@@ -191,7 +214,12 @@ class KokoroTTS:
                 pass
 
     def synth_text(
-        self, text: str, uuid: str, voice: Optional[str] = None, speed: Number = 1
+        self,
+        text: str,
+        uuid: str,
+        voice: Optional[str] = None,
+        speed: Number = 1,
+        quote_voice: Optional[str] = None,
     ) -> str:
         """
         Synthesize text to speech
@@ -201,11 +229,12 @@ class KokoroTTS:
             uuid (str): Unique identifier for the job
             voice (str, optional): Voice to use for synthesis. Defaults to DEFAULT_VOICE.
             speed (Number, optional): Speed of speech. Defaults to 1.
+            quote_voice (str, optional): Voice for quoted speech; None reads everything in ``voice``.
 
         Returns:
             str: Path to the generated WAV file
         """
-        segments = list(self.stream(text, voice, speed))
+        segments = list(self.stream(text, voice, speed, quote_voice=quote_voice))
         if not segments:
             raise ValueError(f"Kokoro produced no audio for {uuid}")
 
