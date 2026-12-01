@@ -33,6 +33,19 @@ class Config:
     # Qwen3 chunks generated per batch; halved on CUDA out-of-memory.
     QWEN3_BATCH_SIZE = int(os.getenv("QWEN3_BATCH_SIZE", 4))
 
+    # Qwen3-TTS on the CPU (model "qwen3-cpu"): batched engine from the fpga-tts project.
+    QWEN3_CPU_MODEL = os.getenv("QWEN3_CPU_MODEL", "Qwen/Qwen3-TTS-12Hz-0.6B-Base")
+    # Max chunks generated together (more = higher throughput on long jobs, more memory).
+    QWEN3_CPU_BATCH = int(os.getenv("QWEN3_CPU_BATCH", 32))
+    # Target chunk length; shorter chunks = more of them in the batch = faster on the CPU.
+    QWEN3_CPU_CHUNK_CHARS = int(os.getenv("QWEN3_CPU_CHUNK_CHARS", 200))
+    # CPU lists like "0-7"; empty = automatic (half the physical cores each on >= 12 cores, else shared).
+    QWEN3_CPU_ENGINE_CPUS = os.getenv("QWEN3_CPU_ENGINE_CPUS", "")
+    QWEN3_CPU_DEC_CPUS = os.getenv("QWEN3_CPU_DEC_CPUS", "")
+    QWEN3_CPU_DEC_WORKERS = int(os.getenv("QWEN3_CPU_DEC_WORKERS", 0))
+    # Keep the CPU runtime loaded between jobs (compiling takes minutes); false unloads after each job.
+    QWEN3_CPU_KEEP_LOADED = os.getenv("QWEN3_CPU_KEEP_LOADED", "true").lower() == "true"
+
     # Kokoro inference under fp16 autocast, CUDA only.
     KOKORO_FP16 = os.getenv("KOKORO_FP16", "true").lower() == "true"
 

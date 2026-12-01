@@ -11,6 +11,7 @@ from flasktts.tasks.tasks import (
     cleanup,
     get_tasks_pending_failed_complete_running,
     kokoro_tts_task,
+    qwen3_cpu_tts_task,
     qwen3_tts_task,
     style2_tts_task,
 )
@@ -41,7 +42,7 @@ tts_request = api.model(
             example="Hello world, this is a test of the text to speech system.",
         ),
         "model": fields.String(
-            description="Model to use for text-to-speech (style2tts, kokoro, qwen3)",
+            description="Model to use for text-to-speech (style2tts, kokoro, qwen3, qwen3-cpu)",
             example="style2tts",
             default="style2tts",
             required=False,
@@ -125,6 +126,8 @@ class TextToSpeechJob(Resource):
             result = kokoro_tts_task(text, voice, quote_voice)
         elif model == "qwen3":
             result = qwen3_tts_task(text)
+        elif model == "qwen3-cpu":
+            result = qwen3_cpu_tts_task(text)
         else:
             api.abort(400, "Invalid 'model' parameter")
 

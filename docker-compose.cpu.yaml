@@ -1,0 +1,15 @@
+# CPU-only host (no NVIDIA GPU), e.g. for model "qwen3-cpu":  docker compose -f docker-compose.cpu.yaml up -d
+services:
+  flasktts:
+    image: ghcr.io/derekparks/flasktts:latest
+    container_name: flasktts
+    restart: unless-stopped
+    ports:
+      - "5001:5001"
+    volumes:
+      - ./db:/FlaskTtS/db/
+      - ./style2tts_workdir:/FlaskTtS/style2tts_workdir
+      - ./huggingface:/root/.cache/huggingface/
+      - ./flasktts-cache:/root/.cache/flasktts/     # compiled attention extension + torch compile cache
+    environment:
+      - HUEY_DB_PATH=/FlaskTtS/db/huey.db

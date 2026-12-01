@@ -6,7 +6,9 @@ RUN apt-get update && apt-get install -y \
     git \
     curl \
     ffmpeg \
-    cmake
+    cmake \
+    g++ \
+    python3-dev
 RUN python3 -m pip install --upgrade pip
 RUN git clone https://github.com/espeak-ng/espeak-ng/
 RUN mkdir espeak-ng/build

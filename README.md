@@ -4,7 +4,7 @@ Simple Flask App for running Text-to-speech as a service
 Currently supports the following TTS engines:
 - [Style2TTS](https://github.com/yl4579/StyleTTS2)
 - [Kokoro](https://github.com/hexgrad/kokoro) (82M parameters, multiple voices)
-- [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (0.6B parameters, voice cloning)
+- [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (0.6B parameters, voice cloning), on the GPU or on the CPU (`qwen3-cpu`)
 
 ## AI Disclosure
 
@@ -56,6 +56,28 @@ curl -X POST http://localhost:5001/tts/synthesize \
   -H "Content-Type: application/json" \
   -d '{"text": "Hello, world!", "model": "qwen3"}'
 ```
+
+#### Qwen3-TTS on the CPU
+Same cloned voice, no GPU. A job's chunks are generated together in one batch, and decoding runs in separate processes alongside generation. The batched engine comes from [fpga-tts](https://github.com/DerekParks/fpga-tts) (`phase6/CPU_OPT_PRIMER.md` there).
+- **Speed:** AVX-512 CPUs run bf16 + int8. Others use fp32 + int8 with AVX2, which is faster with AVX-VNNI.
+- **Load time:** the first job loads and compiles the runtime, which takes minutes. After that it stays loaded. Compiled code is cached in `~/.cache/flasktts`, so later restarts are faster if that directory persists.
+- **CPU-only host:** `docker compose -f docker-compose.cpu.yaml up -d` (no NVIDIA reservation; mounts `./flasktts-cache` for the compile cache).
+- **Measured** (0.6B, ~110 s of audio per job, warm): 16-core Zen 5 with AVX-512, 3.6–7.1x real time; 4 Zen 5 cores limited to AVX2, about 1.4x. An older 4-core AVX2 CPU (Haswell) will be slower.
+```bash
+curl -X POST http://localhost:5001/tts/synthesize \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Hello, world!", "model": "qwen3-cpu"}'
+```
+
+| env | default | |
+|---|---|---|
+| `QWEN3_CPU_MODEL` | `Qwen/Qwen3-TTS-12Hz-0.6B-Base` | the 1.7B Base also works (better quality, ~2.5x slower) |
+| `QWEN3_CPU_BATCH` | `32` | max chunks generated together |
+| `QWEN3_CPU_ENGINE_CPUS` / `QWEN3_CPU_DEC_CPUS` | automatic | e.g. `0-7` / `8-15`. Automatic: one CPU per physical core; with 12 or more cores, half for the engine and half for two decoder workers, otherwise all shared |
+| `QWEN3_CPU_DEC_WORKERS` | automatic | decoder processes |
+| `QWEN3_CPU_CHUNK_CHARS` | `200` | target chunk length; shorter chunks batch better on the CPU |
+| `QWEN3_CPU_KEEP_LOADED` | `true` | `false` unloads after every job |
+| `QWEN3_CPU_DEBUG` | off | `1` logs every chunk as it moves engine → decoder → client |
 
 #### Polling for results (Python)
 ```python

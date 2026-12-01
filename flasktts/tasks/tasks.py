@@ -13,6 +13,7 @@ from flasktts.config import Config
 from flasktts.tasks.ffmpeg import convert_wav_to_mp3
 from flasktts.tts.kokorotts import KokoroTTSHighlander
 from flasktts.tts.qwen3tts import Qwen3TTSHighlander
+from flasktts.tts.qwen3cpu_tts import Qwen3CpuTTSHighlander
 from flasktts.tts.style2tts import Style2TTSHighlander
 
 
@@ -138,6 +139,31 @@ def qwen3_tts_task(text: str, task=None):
         return os.path.abspath(output_mp3)
     finally:
         _free_memory()
+        huey.get("gpu-lock-running", peek=False)
+
+
+@huey.task(context=True)
+@huey.lock_task("gpu-lock")
+def qwen3_cpu_tts_task(text: str, task=None):
+    """Huey task for Qwen3-TTS on the CPU (voice-cloned, batched engine).
+
+    The runtime stays loaded between jobs unless QWEN3_CPU_KEEP_LOADED is false.
+
+    Args:
+        text (str): Text to convert to speech
+        task (Huey task): Huey task object, will be passed by Huey (default: None)
+
+    """
+    huey.put("gpu-lock-running", task.id)
+    try:
+        if Config.QWEN3_CPU_KEEP_LOADED:
+            output_wav = Qwen3CpuTTSHighlander.get_instance().synth_text(text, task.id)
+        else:
+            with _unloaded_after(Qwen3CpuTTSHighlander):
+                output_wav = Qwen3CpuTTSHighlander.get_instance().synth_text(text, task.id)
+        output_mp3 = convert_wav_to_mp3(output_wav)
+        return os.path.abspath(output_mp3)
+    finally:
         huey.get("gpu-lock-running", peek=False)
 
 
