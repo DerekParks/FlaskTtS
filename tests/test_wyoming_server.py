@@ -23,7 +23,7 @@ from flasktts.wyoming_server import (
     to_pcm16,
 )
 
-VOICES = ["af_heart", "am_adam", "bf_emma"]
+VOICES = ["af_heart", "am_adam", "bf_emma", "ef_dora"]
 
 
 class FakeKokoro:
@@ -73,6 +73,7 @@ def test_describe_advertises_streaming_and_voices():
         "af_heart": ["en_US"],
         "am_adam": ["en_US"],
         "bf_emma": ["en_GB"],
+        "ef_dora": ["es_ES"],
     }
 
 
@@ -119,6 +120,7 @@ def test_synthesize_after_a_stream_is_spoken_again():
         (None, "af_heart"),
         (SynthesizeVoice(), "af_heart"),
         (SynthesizeVoice(language="en_GB"), "bf_emma"),
+        (SynthesizeVoice(language="es_ES"), "ef_dora"),
         (SynthesizeVoice(name="am_adam"), "am_adam"),
     ],
 )
@@ -149,9 +151,9 @@ def test_to_pcm16_clips_and_scales():
 
 def test_kokoro_voices_keeps_supported_languages(tmp_path):
     (tmp_path / "voices").mkdir()
-    for name in ["af_heart", "bm_george", "jf_alpha", "zf_xiaoyi"]:
+    for name in ["af_heart", "bm_george", "ef_dora", "jf_alpha", "zf_xiaoyi"]:
         (tmp_path / "voices" / f"{name}.pt").touch()
 
     with patch("flasktts.wyoming_server.snapshot_download", return_value=str(tmp_path)) as download:
-        assert kokoro_voices() == ["af_heart", "bm_george"]
+        assert kokoro_voices() == ["af_heart", "bm_george", "ef_dora"]
     assert download.call_args.kwargs == {"allow_patterns": ["voices/*.pt"]}

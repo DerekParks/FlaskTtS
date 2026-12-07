@@ -30,8 +30,8 @@ _LOGGER = logging.getLogger(__name__)
 SAMPLE_WIDTH = 2
 CHANNELS = 1
 SAMPLES_PER_CHUNK = 1024
-LANGUAGES = {"a": "en_US", "b": "en_GB"}
-LANGUAGE_DEFAULT_VOICES = {"en_US": DEFAULT_VOICE, "en_GB": "bf_emma"}
+LANGUAGES = {"a": "en_US", "b": "en_GB", "e": "es_ES"}
+LANGUAGE_DEFAULT_VOICES = {"en_US": DEFAULT_VOICE, "en_GB": "bf_emma", "es_ES": "ef_dora"}
 ATTRIBUTION = Attribution(name="hexgrad", url="https://huggingface.co/hexgrad/Kokoro-82M")
 
 
